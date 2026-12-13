@@ -11,7 +11,7 @@ The two planned services are **Vercel Hobby** and **Supabase Free**, alongside t
 owner's existing ChatGPT Plus subscription. No separate OAuth provider is selected.
 
 Supabase JWT verification, owner authorization and login/consent pages support the
-existing production configuration. Owner-only MCP tools provide weight, food and
+existing production configuration. Owner-only MCP tools provide weight, waist, food and
 exercise logging, dated calorie/protein targets, daily views, corrections and
 deletions through a server-only
 Data API client and PostgreSQL RLS. Production MCP is **off by default** until

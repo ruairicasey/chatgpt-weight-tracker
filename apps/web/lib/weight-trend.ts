@@ -47,3 +47,19 @@ export function trendSvg(points: readonly { date: string; weightKg: number; roll
     dots: points.map(p=>({ x: x(p.date), y: y(p.weightKg), date: p.date, weightKg: p.weightKg })),
     min: minimum, max: maximum };
 }
+
+export const CM_PER_INCH = 2.54;
+export const waistLabel = (cm: number) => `${cm.toFixed(1)} cm (${(cm / CM_PER_INCH).toFixed(1)} in)`;
+
+/** Waist history: chart points plus the change from the first to the latest measurement. */
+export function waistTrend(rows: readonly { entry_date: string; waist_cm: number }[]) {
+  const sorted = [...rows].sort((a, b) => a.entry_date.localeCompare(b.entry_date));
+  const points = sorted.map(row => ({ date: row.entry_date, waistCm: Number(row.waist_cm) }));
+  const first = points[0], last = points[points.length - 1];
+  const change = first && last && first.date !== last.date
+    ? { cm: last.waistCm - first.waistCm, spanDays: dayIndex(last.date) - dayIndex(first.date) } : null;
+  // Reuse the weight chart geometry; a waist series has no rolling average.
+  const chart = points.length >= 2
+    ? trendSvg(points.map(p => ({ date: p.date, weightKg: p.waistCm, rolling7Kg: p.waistCm }))) : null;
+  return { points, change, chart };
+}

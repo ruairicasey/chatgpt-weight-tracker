@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { readDashboard, readRange } from '../../lib/dashboard-data';
-import { weightTrend, trendSvg } from '../../lib/weight-trend';
+import { weightTrend, trendSvg, waistTrend, waistLabel } from '../../lib/weight-trend';
 import { viewRange, stepDate, summarizeDays, periodStats, weekStart, addDays, type DashboardView } from '../../lib/periods';
 import { PeriodNav, ProgressBar, href, kcal, grams, shortDate } from './components';
 import { PeriodStatsBar, WeekGrid, MonthGrid, Legend } from './period-view';
@@ -31,13 +31,16 @@ export async function PeriodView({ supabase, view, date, today }: { supabase: Cl
 }
 
 export async function DayView({ supabase, date, today, showAllHistory }: { supabase: Client; date: string; today: string; showAllHistory: boolean }) {
-  const { dayWeight, foods, weights, totals, targets, exercises, exerciseTotals } = await readDashboard(supabase, date);
+  const { dayWeight, dayWaist, waists, foods, weights, totals, targets, exercises, exerciseTotals } = await readDashboard(supabase, date);
   const calorieTarget = targets ? Number(targets.calorie_target) : null;
   const proteinTarget = targets ? Number(targets.protein_target_g) : null;
   const remainingCalories = calorieTarget !== null ? calorieTarget - totals.calories : null;
   const remainingProtein = proteinTarget !== null ? proteinTarget - totals.proteinG : null;
   const trend = weightTrend(weights, today);
   const chart = trend.points.length >= 2 ? trendSvg(trend.points) : null;
+  const waist = waistTrend(waists);
+  const waistHistory = [...waists].reverse();
+  const shownWaists = showAllHistory ? waistHistory : waistHistory.slice(0, HISTORY_ROWS);
   const history = [...weights].reverse();
   const shownHistory = showAllHistory ? history : history.slice(0, HISTORY_ROWS);
   const label = date === today ? `Today · ${shortDate(date, { weekday: 'short', day: 'numeric', month: 'short' })}`
@@ -55,7 +58,8 @@ export async function DayView({ supabase, date, today, showAllHistory }: { supab
           <ProgressBar consumed={totals.proteinG} target={proteinTarget} label="Protein against target" />
           {remainingProtein !== null && <small className={remainingProtein <= 0 ? 'target-under' : 'target-pending'}>{remainingProtein <= 0 ? 'Target hit ✓' : `${grams(remainingProtein)} to go`}</small>}</div>
         <div className="metric"><span>Weight</span><strong>{dayWeight ? `${Number(dayWeight.weight_kg).toFixed(2)} kg` : '—'}</strong>
-          {dayWeight?.body_fat_percent != null && <small>{Number(dayWeight.body_fat_percent).toFixed(1)}% body fat</small>}</div>
+          {dayWeight?.body_fat_percent != null && <small>{Number(dayWeight.body_fat_percent).toFixed(1)}% body fat</small>}
+          {dayWaist && <small>Waist {waistLabel(Number(dayWaist.waist_cm))}</small>}</div>
         <div className="metric"><span>Exercise</span><strong>{exerciseTotals.minutes ? `${exerciseTotals.minutes} min` : '—'}</strong>
           {exerciseTotals.caloriesBurned > 0 && <small>~{kcal(exerciseTotals.caloriesBurned)} burned (not added to target)</small>}</div>
       </div>
@@ -116,6 +120,35 @@ export async function DayView({ supabase, date, today, showAllHistory }: { supab
       {history.length > HISTORY_ROWS && (showAllHistory
         ? <p><Link href={href('day', date)}>Show last {HISTORY_ROWS} only</Link></p>
         : <p><Link href={href('day', date, { history: 'all' })}>Show all {history.length} weigh-ins</Link></p>)}</>}
+    </section>
+
+    <section className="dashboard-panel" aria-labelledby="waist-title">
+      <h2 id="waist-title">Waist trend</h2>
+      {waist.change
+        ? <p className="trend-summary">Change since first measurement: <strong>{waist.change.cm > 0 ? '+' : ''}{waist.change.cm.toFixed(1)} cm ({waist.change.cm > 0 ? '+' : ''}{(waist.change.cm / 2.54).toFixed(1)} in) over {waist.change.spanDays} days</strong></p>
+        : <p className="trend-summary">Measured around the belly at navel height. Change appears once you have two measurements on different days.</p>}
+      {waist.chart && <div className="trend-chart">
+        <svg viewBox="0 0 800 262" role="img" aria-label="Waist measurement by calendar day" preserveAspectRatio="xMidYMid meet">
+          <title>Waist trend</title>
+          <desc>Line shows recorded waist measurements. See the table below for exact values.</desc>
+          <path d={waist.chart.actual} fill="none" stroke="#26382e" strokeWidth="3" strokeLinejoin="round" />
+          {waist.chart.dots.map(dot => <circle key={dot.date} cx={dot.x} cy={dot.y} r="4" fill="#26382e" />)}
+          <g className="chart-axis" fontSize="13" fill="#5e695f">
+            <text x="4" y="24">{waist.chart.max.toFixed(1)} cm</text>
+            <text x="4" y="228">{waist.chart.min.toFixed(1)} cm</text>
+            <text x="24" y="258">{shortDate(waist.points[0]!.date, { day: 'numeric', month: 'short' })}</text>
+            <text x="776" y="258" textAnchor="end">{shortDate(waist.points[waist.points.length - 1]!.date, { day: 'numeric', month: 'short' })}</text>
+          </g>
+        </svg>
+      </div>}
+      {waists.length === 0 ? <p className="empty">No waist measurements yet.</p> :
+      <div className="table-scroll"><table>
+        <thead><tr><th scope="col">Date</th><th scope="col" className="numeric">Waist</th></tr></thead>
+        <tbody>{shownWaists.map(row => <tr key={row.id}>
+          <td><Link href={href('day', row.entry_date)}>{shortDate(row.entry_date, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</Link></td>
+          <td className="numeric">{waistLabel(Number(row.waist_cm))}</td>
+        </tr>)}</tbody>
+      </table></div>}
     </section>
   </>;
 }

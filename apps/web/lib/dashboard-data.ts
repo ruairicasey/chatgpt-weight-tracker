@@ -20,6 +20,7 @@ export function selectedDate(value: unknown, now: Date = new Date()): string {
 }
 
 export type WeightRow = { id: string; entry_date: string; weight_kg: number; body_fat_percent: number | null };
+export type WaistRow = { id: string; entry_date: string; waist_cm: number };
 export type DailyTarget = { effective_from: string; calorie_target: number; protein_target_g: number };
 export type FoodRow = { id: string; entry_date: string; name: string; calories: number; protein_g: number };
 export type ExerciseRow = { id: string; entry_date: string; activity: string; duration_minutes: number | null; calories_burned: number | null; notes: string | null };
@@ -115,8 +116,21 @@ export async function readDashboard(client: SupabaseClient, date: string) {
     weights.push(...rows);
     if (rows.length < pageSize) break;
   }
+  const waists: WaistRow[] = [];
+  for (let offset = 0;; offset += pageSize) {
+    const page = await client.from('waist_entries')
+      .select('id,entry_date,waist_cm')
+      .order('entry_date', { ascending: true })
+      .range(offset, offset + pageSize - 1);
+    if (page.error) throw new Error('WAIST_READ_FAILED');
+    const rows = (page.data ?? []) as WaistRow[];
+    waists.push(...rows);
+    if (rows.length < pageSize) break;
+  }
   return {
     dayWeight: ((dayWeight.data ?? [])[0] ?? null) as WeightRow | null,
+    dayWaist: waists.find(row => row.entry_date === date) ?? null,
+    waists,
     foods,
     weights,
     totals: foodTotals(foods),
